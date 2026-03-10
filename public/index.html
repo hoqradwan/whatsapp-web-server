@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>WhatsApp Web Backend — Dashboard</title>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+    header h1 { font-size: 1.8rem; font-weight: 700; color: #58a6ff; }
+    header p { color: #8b949e; margin-top: .4rem; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      width: 100%;
+      max-width: 900px;
+    }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+    .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: #c9d1d9; }
+
+    /* Status */
+    .status-badge {
+      display: inline-flex; align-items: center; gap: .5rem;
+      padding: .3rem .9rem; border-radius: 99px; font-size: .85rem; font-weight: 600;
+    }
+    .status-badge.ready    { background: #1a3e2a; color: #3fb950; border: 1px solid #3fb950; }
+    .status-badge.waiting  { background: #2d2a15; color: #e3b341; border: 1px solid #e3b341; }
+    .status-badge.offline  { background: #3d1a1a; color: #f85149; border: 1px solid #f85149; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+           animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* QR */
+    #qr-section { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; }
+    #qr-img { width: 240px; height: 240px; border-radius: 8px; margin-top: 1rem;
+              border: 4px solid #30363d; display: none; }
+    .qr-hint { color: #8b949e; font-size: .85rem; margin-top: .6rem; }
+
+    /* Log */
+    #log { background: #0d1117; border: 1px solid #30363d; border-radius: 8px;
+           padding: .75rem; height: 180px; overflow-y: auto; font-family: monospace;
+           font-size: .78rem; line-height: 1.6; }
+    .log-entry { color: #8b949e; }
+    .log-entry.info   { color: #58a6ff; }
+    .log-entry.ok     { color: #3fb950; }
+    .log-entry.warn   { color: #e3b341; }
+    .log-entry.error  { color: #f85149; }
+
+    /* Send test */
+    .form-row { display: flex; gap: .5rem; flex-wrap: wrap; }
+    input, textarea {
+      background: #0d1117; border: 1px solid #30363d; color: #e6edf3;
+      border-radius: 6px; padding: .5rem .75rem; font-size: .9rem; width: 100%;
+    }
+    input:focus, textarea:focus { outline: none; border-color: #58a6ff; }
+    button {
+      background: #238636; color: #fff; border: none; border-radius: 6px;
+      padding: .55rem 1.2rem; cursor: pointer; font-size: .9rem; font-weight: 600;
+      white-space: nowrap;
+    }
+    button:hover { background: #2ea043; }
+    button:disabled { background: #21262d; color: #484f58; cursor: not-allowed; }
+
+    #send-result { margin-top: .75rem; font-size: .85rem; min-height: 1.2rem; }
+    .success { color: #3fb950; }
+    .failure  { color: #f85149; }
+
+    .meta-row { display: flex; justify-content: space-between; color: #8b949e;
+                font-size: .82rem; margin-top: .5rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ WhatsApp Web Backend</h1>
+  <p>Real-time dashboard · Socket.IO + REST API</p>
+</header>
+
+<div class="grid">
+
+  <!-- Status Card -->
+  <div class="card">
+    <h2>Connection Status</h2>
+    <span id="status-badge" class="status-badge offline"><span class="dot"></span>Disconnected</span>
+    <div class="meta-row" style="margin-top:1rem;">
+      <span>Phone</span><span id="phone">—</span>
+    </div>
+    <div class="meta-row">
+      <span>Name</span><span id="push-name">—</span>
+    </div>
+    <div class="meta-row">
+      <span>Socket</span><span id="socket-status">Connecting…</span>
+    </div>
+  </div>
+
+  <!-- Event Log -->
+  <div class="card">
+    <h2>Event Log</h2>
+    <div id="log"></div>
+  </div>
+
+  <!-- QR Code -->
+  <div class="card" id="qr-section">
+    <h2>QR Authentication</h2>
+    <p class="qr-hint" id="qr-hint">Waiting for QR code from server…</p>
+    <img id="qr-img" alt="WhatsApp QR Code" />
+    <p class="qr-hint">Scan with WhatsApp → Linked Devices → Link a Device</p>
+  </div>
+
+  <!-- Send Test -->
+  <div class="card" style="grid-column: 1 / -1;">
+    <h2>Send Test Message</h2>
+    <div class="form-row" style="margin-bottom:.6rem;">
+      <input id="to-input" type="text" placeholder="Recipient e.g. +14155550100" />
+      <input id="apikey-input" type="text" placeholder="API Key (from .env)" />
+    </div>
+    <div class="form-row">
+      <textarea id="msg-input" rows="2" placeholder="Message text…"></textarea>
+      <button id="send-btn" disabled onclick="sendMessage()">Send</button>
+    </div>
+    <div id="send-result"></div>
+  </div>
+
+</div>
+
+<script>
+  const API = window.location.origin;
+  const socket = io(API);
+
+  // ── Socket events ──────────────────────────────────────────────────────────
+  socket.on('connect', () => {
+    setSocketStatus('Connected', '#3fb950');
+    log('Socket connected', 'ok');
+  });
+  socket.on('disconnect', (r) => {
+    setSocketStatus('Disconnected', '#f85149');
+    log(`Socket disconnected: ${r}`, 'error');
+  });
+
+  socket.on('whatsapp:status', (s) => {
+    updateStatus(s);
+    log(`Status snapshot received — ready:${s.isReady}`, 'info');
+  });
+  socket.on('whatsapp:qr', ({ qr }) => {
+    showQr(qr);
+    log('QR code received — scan now!', 'warn');
+  });
+  socket.on('whatsapp:authenticated', () => {
+    log('Authenticated ✓', 'ok');
+    hideQr();
+    setBadge('Authenticated', 'waiting');
+  });
+  socket.on('whatsapp:ready', ({ phone, name }) => {
+    log(`Ready — ${name} (${phone})`, 'ok');
+    setBadge('Ready', 'ready');
+    document.getElementById('phone').textContent = phone || '—';
+    document.getElementById('push-name').textContent = name || '—';
+    document.getElementById('send-btn').disabled = false;
+    hideQr();
+  });
+  socket.on('whatsapp:disconnected', ({ reason }) => {
+    log(`Disconnected: ${reason}`, 'error');
+    setBadge('Disconnected', 'offline');
+    document.getElementById('send-btn').disabled = true;
+  });
+  socket.on('whatsapp:loading', ({ percent, message }) => {
+    log(`Loading ${percent}% — ${message}`, 'info');
+  });
+  socket.on('whatsapp:auth_failure', ({ message }) => {
+    log(`Auth failure: ${message}`, 'error');
+    setBadge('Auth Failed', 'offline');
+  });
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  function updateStatus(s) {
+    if (s.isReady) { setBadge('Ready', 'ready'); document.getElementById('send-btn').disabled = false; }
+    else if (s.isAuthenticated) setBadge('Authenticated', 'waiting');
+    else setBadge('Waiting', 'offline');
+    document.getElementById('phone').textContent = s.phone || '—';
+  }
+
+  function setBadge(text, type) {
+    const b = document.getElementById('status-badge');
+    b.className = `status-badge ${type}`;
+    b.innerHTML = `<span class="dot"></span>${text}`;
+  }
+
+  function setSocketStatus(text, color) {
+    const el = document.getElementById('socket-status');
+    el.textContent = text;
+    el.style.color = color;
+  }
+
+  function showQr(dataUrl) {
+    const img = document.getElementById('qr-img');
+    img.src = dataUrl;
+    img.style.display = 'block';
+    document.getElementById('qr-hint').textContent = 'Scan QR with WhatsApp:';
+    setBadge('Scan QR', 'waiting');
+  }
+
+  function hideQr() {
+    document.getElementById('qr-img').style.display = 'none';
+    document.getElementById('qr-hint').textContent = '';
+  }
+
+  function log(msg, type = 'log') {
+    const el = document.getElementById('log');
+    const div = document.createElement('div');
+    div.className = `log-entry ${type}`;
+    div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+    el.appendChild(div);
+    el.scrollTop = el.scrollHeight;
+  }
+
+  // ── Send ───────────────────────────────────────────────────────────────────
+  async function sendMessage() {
+    const to = document.getElementById('to-input').value.trim();
+    const message = document.getElementById('msg-input').value.trim();
+    const apiKey = document.getElementById('apikey-input').value.trim();
+    const resultEl = document.getElementById('send-result');
+
+    if (!to || !message) {
+      resultEl.innerHTML = '<span class="failure">Fill in phone number and message.</span>';
+      return;
+    }
+
+    resultEl.innerHTML = '<span style="color:#8b949e">Sending…</span>';
+    log(`Sending to ${to}…`, 'info');
+
+    try {
+      const res = await fetch(`${API}/api/messages/send`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(apiKey && { 'X-API-Key': apiKey }),
+        },
+        body: JSON.stringify({ to, message }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        resultEl.innerHTML = `<span class="success">✓ Sent! Message ID: ${data.data?.messageId || 'n/a'}</span>`;
+        log(`Message sent — ID:${data.data?.messageId}`, 'ok');
+      } else {
+        resultEl.innerHTML = `<span class="failure">✗ ${data.error}</span>`;
+        log(`Send failed: ${data.error}`, 'error');
+      }
+    } catch (err) {
+      resultEl.innerHTML = `<span class="failure">✗ Network error: ${err.message}</span>`;
+      log(`Network error: ${err.message}`, 'error');
+    }
+  }
+</script>
+</body>
+</html>
