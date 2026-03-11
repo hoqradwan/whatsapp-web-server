@@ -21,7 +21,7 @@ const statusRoutes = require('./routes/statusRoutes');
 function createApp() {
   const app = express();
 
-  // ─── Security ──────────────────────────────────────────────────────────────
+  // Security
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(
     cors({
@@ -31,17 +31,17 @@ function createApp() {
     })
   );
 
-  // ─── Performance ───────────────────────────────────────────────────────────
+  // Performance 
   app.use(compression());
 
-  // ─── Body Parsing ──────────────────────────────────────────────────────────
+  // Body Parsing 
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
 
-    // ─── Static Demo Dashboard
+  // Static Demo Dashboard
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
-  // ─── HTTP Request Logging ──────────────────────────────────────────────────
+  // HTTP Request Logging 
   app.use(
     morgan('combined', {
       stream: { write: (msg) => logger.http(msg.trim()) },
@@ -49,18 +49,18 @@ function createApp() {
     })
   );
 
-  // ─── Trust Proxy (for rate limiting behind reverse proxies) ───────────────
+  // Trust Proxy (for rate limiting behind reverse proxies)
   app.set('trust proxy', 1);
 
-  // ─── Health Check (no rate limit, no auth) ────────────────────────────────
+  // Health Check (no rate limit, no auth)
   app.get('/health', statusController.healthCheck);
 
-  // ─── API Routes ───────────────────────────────────────────────────────────
+  // API Routes
   app.use('/api', apiLimiter);
   app.use('/api/status', statusRoutes);
   app.use('/api/messages', messageRoutes);
 
-  // ─── API Root Info ────────────────────────────────────────────────────────
+  // API Root Info
   app.get('/api', (req, res) => {
     res.status(StatusCodes.OK).json({
       name: 'WhatsApp Web API',
@@ -74,7 +74,7 @@ function createApp() {
     });
   });
 
-  // ─── Error Handling ───────────────────────────────────────────────────────
+  // Error Handling
   app.use(notFoundHandler);
   app.use(errorHandler);
 

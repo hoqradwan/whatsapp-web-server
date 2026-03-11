@@ -335,6 +335,3 @@ WhatsApp session data is stored in `./session/` using `LocalAuth`. This means:
 
 ---
 
-## License
-
-MIT

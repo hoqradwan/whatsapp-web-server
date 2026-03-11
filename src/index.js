@@ -10,12 +10,12 @@ const config = require('./config');
 const logger = require('./utils/logger');
 const SocketHandler = require('./socket/socketHandler');
 
-// ─── Initialise Express + HTTP Server ─────────────────────────────────────────
+//  Initialise Express + HTTP Server
 
 const app = createApp();
 const server = http.createServer(app);
 
-// ─── Initialise Socket.IO ─────────────────────────────────────────────────────
+// Initialise Socket.IO 
 
 const io = new Server(server, {
   cors: {
@@ -43,7 +43,7 @@ server.listen(port, () => {
   logger.info(`❤️  Health:   http://localhost:${port}/health`);
 });
 
-// ─── Graceful Shutdown ────────────────────────────────────────────────────────
+// Graceful Shutdown
 
 function gracefulShutdown(signal) {
   logger.info(`Received ${signal} — starting graceful shutdown...`);
@@ -67,7 +67,7 @@ function gracefulShutdown(signal) {
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
-// ─── Unhandled Rejection / Exception Guards ──────────────────────────────────
+// Unhandled Rejection / Exception Guards
 
 process.on('unhandledRejection', (reason, promise) => {
   logger.error('Unhandled Promise Rejection', {
